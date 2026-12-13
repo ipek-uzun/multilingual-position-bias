@@ -1,0 +1,80 @@
+"""Offline tests: simulated models with known behaviour, plus a tiny random transformer."""
+import json, sys, tempfile
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+from prepare_data import build, POSITIONAL
+from run_model import rotate, run
+from analyze import load, analyze
+
+def simulate(path, behaviour, n=60):
+    rng = np.random.default_rng(1)
+    with open(path, "w") as f:
+        for q in range(n):
+            gold = int(rng.integers(4))
+            for lang in ("en", "sw"):
+                probs = []
+                for s in range(4):
+                    _, order = rotate(list("wxyz"), s)
+                    p = [0.01] * 4
+                    p[0 if behaviour == "first_slot" else order.index(gold)] = 0.97
+                    probs.append(p)
+                scores = [-3.0] * 4
+                scores[gold] = -float(rng.uniform(0.1, 2.9))
+                f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "needs_options": False,
+                                    "slot_probs": probs, "letter_mass": [1] * 4,
+                                    "score_mean": scores, "score_sum": scores}) + "\n")
+
+def test_known_behaviour(tmp):
+    for behaviour, bias in (("first_slot", 0.75), ("perfect", 0.0)):
+        simulate(tmp / f"{behaviour}.jsonl", behaviour)
+        d = load(tmp / f"{behaviour}.jsonl")
+        _, point, _, _ = analyze(d, n_boot=50)
+        assert abs(point["bias/all/en"] - bias) < 1e-9, (behaviour, point["bias/all/en"])
+        assert abs(point["RQ1/bias_diff_raw/sw-en"]) < 1e-9
+        if behaviour == "perfect":
+            assert point["acc/single/en"] == point["acc/averaged/en"] == 1.0
+        else:
+            assert abs(point["acc/single/en"] - 0.25) < 1e-9
+
+def test_filter():
+    for bad in ["All of the above", "None of these", "Both A and B", "A and C", "neither (B) nor (C)"]:
+        assert POSITIONAL.search(bad), bad
+    for ok in ["Vitamin A deficiency", "a car", "Paris and Rome", "DNA or RNA"]:
+        assert not POSITIONAL.search(ok), ok
+
+def test_build():
+    row = dict(sample_id="x/1", question="Capital of France?", option_a="Paris", option_b="Rome",
+               option_c="Oslo", option_d="Bern", answer="A")
+    out = build({"en": [row], "de": [row], "sw": [row]}, n=10, seed=0)
+    assert len(out) == 3 and out[0]["gold"] == 0
+
+def test_tiny_model(tmp):
+    from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
+    from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
+    raw = Tokenizer(models.BPE(unk_token="<unk>"))
+    raw.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    raw.decoder = decoders.ByteLevel()
+    raw.train_from_iterator(["A B C D Paris Rome Oslo Bern capital?"], trainers.BpeTrainer(
+        vocab_size=300, special_tokens=["<unk>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+    tok = PreTrainedTokenizerFast(tokenizer_object=raw, unk_token="<unk>")
+    tok.chat_template = "{% for m in messages %}U: {{ m['content'] }}\nA: {% endfor %}"
+    model = LlamaForCausalLM(LlamaConfig(vocab_size=len(tok), hidden_size=32, intermediate_size=64,
+                             num_hidden_layers=1, num_attention_heads=2, num_key_value_heads=2)).eval()
+    recs = [{"id": i, "lang": l, "question": "capital?", "options": ["Paris", "Rome", "Oslo", "Bern"],
+             "gold": 0, "needs_options": False} for i in range(3) for l in ("en", "sw")]
+    for labels in ("ABCD", "DCBA"):
+        out = tmp / f"tiny_{labels}.jsonl"
+        run(model, tok, recs[:2], out, labels)
+        run(model, tok, recs, out, labels)          # resume: no duplicates
+        assert len(out.read_text().splitlines()) == 6
+        d = load(out)
+        assert d["chosen"].shape == (2, 3, 4) and np.allclose(d["chosen"].sum(-1), 4)
+        analyze(d, n_boot=20)
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        test_filter(); test_build(); test_known_behaviour(t); test_tiny_model(t)
+    print("all tests passed")
