@@ -2,7 +2,7 @@
 import argparse, json, random, re
 from pathlib import Path
 
-LANGS = ["en", "de", "sw"]
+LANGS = ["en", "de", "id", "sw"]
 LETTERS = "ABCD"
 # Options that refer to other options or letters break under rotation.
 # Checked on the English text only.

@@ -4,8 +4,9 @@ from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from prepare_data import build, POSITIONAL
-from run_model import rotate, run
-from analyze import load, analyze
+from run_model import rotate, run, rescore
+from analyze import load, analyze, compare_scores
+from letter_vs_position import compare
 
 def simulate(path, behaviour, n=60):
     rng = np.random.default_rng(1)
@@ -23,7 +24,19 @@ def simulate(path, behaviour, n=60):
                 scores[gold] = -float(rng.uniform(0.1, 2.9))
                 f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "needs_options": False,
                                     "slot_probs": probs, "letter_mass": [1] * 4,
-                                    "score_mean": scores, "score_sum": scores}) + "\n")
+                                    "score_mean": scores, "score_sum": scores,
+                                    "unc_mean": [0.0] * 4, "unc_sum": [0.0] * 4}) + "\n")
+
+def simulate_labels(path, labels, behaviour, n=20):
+    """behaviour: 'letter' always picks the letter A, 'position' always picks the first slot."""
+    with open(path, "w") as f:
+        for q in range(n):
+            slot = labels.index("A") if behaviour == "letter" else 0
+            p = [[0.01] * 4 for _ in range(4)]
+            for row in p:
+                row[slot] = 0.97
+            for lang in ("en", "sw"):
+                f.write(json.dumps({"id": q, "lang": lang, "labels": labels, "slot_probs": p}) + "\n")
 
 def test_known_behaviour(tmp):
     for behaviour, bias in (("first_slot", 0.75), ("perfect", 0.0)):
@@ -36,6 +49,29 @@ def test_known_behaviour(tmp):
             assert point["acc/single/en"] == point["acc/averaged/en"] == 1.0
         else:
             assert abs(point["acc/single/en"] - 0.25) < 1e-9
+
+def test_score_and_confidence_options(tmp):
+    simulate(tmp / "first_slot.jsonl", "first_slot")
+    for score in ("score_mean", "score_sum", "pmi_mean", "pmi_sum"):
+        d = load(tmp / "first_slot.jsonl", score, "split")
+        _, point, _, _ = analyze(d, n_boot=20)
+        assert abs(point["bias/all/en"] - 0.75) < 1e-9      # split: rotations 1,3 are still all slot 0
+    # letter-free confidence is a margin: gold at -x, others at -3 -> margin 3 - x
+    d = load(tmp / "first_slot.jsonl")
+    assert (d["conf"] > 0.09).all() and (d["conf"] < 2.95).all()
+    assert d["score_correct"].mean() == 1.0
+    rows = compare_scores(tmp / "first_slot.jsonl")
+    assert len(rows) == 8 and all(r[2] == 1.0 for r in rows)
+
+def test_letter_vs_position(tmp):
+    for behaviour, letter_wins in (("letter", True), ("position", False)):
+        simulate_labels(tmp / "a.jsonl", "ABCD", behaviour)
+        simulate_labels(tmp / "b.jsonl", "DCBA", behaviour)
+        r = compare(tmp / "a.jsonl", tmp / "b.jsonl", boot=50)["en"]
+        if letter_wins:
+            assert r["d_letter"] < 1e-9 and r["d_slot"] > 0.9 and r["diff"] < 0
+        else:
+            assert r["d_slot"] < 1e-9 and r["d_letter"] > 0.9 and r["diff"] > 0
 
 def test_filter():
     for bad in ["All of the above", "None of these", "Both A and B", "A and C", "neither (B) nor (C)"]:
@@ -55,7 +91,7 @@ def test_tiny_model(tmp):
     raw = Tokenizer(models.BPE(unk_token="<unk>"))
     raw.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     raw.decoder = decoders.ByteLevel()
-    raw.train_from_iterator(["A B C D Paris Rome Oslo Bern capital?"], trainers.BpeTrainer(
+    raw.train_from_iterator(["A B C D Paris Rome Oslo Bern capital? Answer:"], trainers.BpeTrainer(
         vocab_size=300, special_tokens=["<unk>"],
         initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
     tok = PreTrainedTokenizerFast(tokenizer_object=raw, unk_token="<unk>")
@@ -64,17 +100,30 @@ def test_tiny_model(tmp):
                              num_hidden_layers=1, num_attention_heads=2, num_key_value_heads=2)).eval()
     recs = [{"id": i, "lang": l, "question": "capital?", "options": ["Paris", "Rome", "Oslo", "Bern"],
              "gold": 0, "needs_options": False} for i in range(3) for l in ("en", "sw")]
+    paths = {}
     for labels in ("ABCD", "DCBA"):
-        out = tmp / f"tiny_{labels}.jsonl"
-        run(model, tok, recs[:2], out, labels)
-        run(model, tok, recs, out, labels)          # resume: no duplicates
+        out = paths[labels] = tmp / f"tiny_{labels}.jsonl"
+        with_scores = labels == "ABCD"
+        run(model, tok, recs[:2], out, labels, with_scores)
+        run(model, tok, recs, out, labels, with_scores)          # resume: no duplicates
         assert len(out.read_text().splitlines()) == 6
-        d = load(out)
-        assert d["chosen"].shape == (2, 3, 4) and np.allclose(d["chosen"].sum(-1), 4)
-        analyze(d, n_boot=20)
+        if with_scores:
+            d = load(out)
+            assert d["chosen"].shape == (2, 3, 4) and np.allclose(d["chosen"].sum(-1), 4)
+            analyze(d, n_boot=20)
+            assert len(compare_scores(out)) == 8
+        else:
+            assert "score_mean" not in json.loads(out.read_text().splitlines()[0])
+    compare(paths["ABCD"], paths["DCBA"], boot=20)
+    # rescore: the DCBA file has no scores, so add them and use PMI
+    new = tmp / "tiny_rescored.jsonl"
+    rescore(model, tok, recs, paths["DCBA"], new)
+    assert len(new.read_text().splitlines()) == 6
+    analyze(load(new, "pmi_mean"), n_boot=20)
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        test_filter(); test_build(); test_known_behaviour(t); test_tiny_model(t)
+        test_filter(); test_build(); test_known_behaviour(t); test_score_and_confidence_options(t)
+        test_letter_vs_position(t); test_tiny_model(t)
     print("all tests passed")

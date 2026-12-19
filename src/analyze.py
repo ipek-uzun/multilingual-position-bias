@@ -2,23 +2,43 @@
 import argparse, json, warnings
 import numpy as np
 
-def load(path, score="score_mean"):
-    """Arrays indexed [language, question, ...], same question order for every language."""
+SCORES = ("score_mean", "pmi_mean", "score_sum", "pmi_sum")
+
+def _scores(get, name):
+    if name in ("score_mean", "score_sum"):
+        return get(name)
+    a, b = {"pmi_mean": ("score_mean", "unc_mean"), "pmi_sum": ("score_sum", "unc_sum")}[name]
+    try:
+        return get(a) - get(b)
+    except KeyError:
+        raise SystemExit("PMI scores need the unconditional scores: run src/run_model.py with --rescore")
+
+def load(path, score="score_mean", conf="letterfree"):
+    """Arrays indexed [language, question, ...], same question order for every language.
+
+    conf="letterfree": confidence = margin between the best and second-best option score
+                       (no letters or positions involved); bias uses all 4 rotations.
+    conf="split":      confidence from rotations 0 and 2, bias from rotations 1 and 3 only.
+    """
     rows = [json.loads(l) for l in open(path, encoding="utf-8")]
     langs = sorted({r["lang"] for r in rows}, key=lambda l: (l != "en", l))
     by = {(r["lang"], r["id"]): r for r in rows}
     ids = sorted(i for i in {r["id"] for r in rows} if all((l, i) in by for l in langs))
     get = lambda k: np.array([[by[l, i][k] for i in ids] for l in langs])
-    probs, scores = get("slot_probs"), get(score)          # [L,Q,4,4], [L,Q,4]
+    probs = get("slot_probs")                              # [L,Q,rotation,slot]
     gold = np.array([by[langs[0], i]["gold"] for i in ids])
-    e = np.exp(scores - scores.max(-1, keepdims=True))
-    conf = (e / e.sum(-1, keepdims=True)).max(-1)          # letter-free confidence
     # probs[rotation s, slot p] belongs to original option (p - s) % 4
     by_option = np.stack([probs[:, :, s, [(o + s) % 4 for o in range(4)]] for s in range(4)], 2)
     averaged = by_option.mean(2)                           # [L,Q,4]
+    scores = _scores(get, score)                           # [L,Q,4]
+    top2 = np.sort(scores, -1)[..., -2:]
+    if conf == "letterfree":
+        confidence, bias_rotations = top2[..., 1] - top2[..., 0], [0, 1, 2, 3]
+    else:
+        confidence, bias_rotations = by_option[:, :, [0, 2]].mean(2).max(-1), [1, 3]
     return {
-        "langs": langs, "ids": ids, "conf": conf,
-        "chosen": np.eye(4)[probs.argmax(-1)].sum(2),      # [L,Q,4] picks per slot
+        "langs": langs, "ids": ids, "conf": confidence,
+        "chosen": np.eye(4)[probs[:, :, bias_rotations].argmax(-1)].sum(2),   # [L,Q,4] picks per slot
         "single": (by_option.argmax(-1) == gold[None, :, None]).mean(-1),
         "original": (by_option[:, :, 0].argmax(-1) == gold[None]).astype(float),
         "averaged": (averaged.argmax(-1) == gold[None]).astype(float),
@@ -97,15 +117,41 @@ def analyze(d, n_boot=2000, seed=0):
             }
     return cuts, point, ci, groups
 
+def compare_scores(path):
+    """Validate each letter-free scorer: does its accuracy rise with its own confidence?"""
+    rows = []
+    for name in SCORES:
+        try:
+            d = load(path, name)
+        except SystemExit:
+            continue
+        bins = np.digitize(d["conf"], np.quantile(d["conf"], [1 / 3, 2 / 3]))
+        for i, l in enumerate(d["langs"]):
+            acc = d["score_correct"][i]
+            per_bin = [acc[bins[i] == b].mean() if (bins[i] == b).any() else np.nan for b in range(3)]
+            rows.append((name, l, acc.mean(), *per_bin))
+    return rows
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results")
-    ap.add_argument("--score", default="score_mean", choices=["score_mean", "score_sum"])
+    ap.add_argument("--score", default="score_mean", choices=SCORES)
+    ap.add_argument("--conf", default="letterfree", choices=["letterfree", "split"],
+                    help="split = confidence from rotations 0,2 and bias from rotations 1,3")
+    ap.add_argument("--compare-scores", action="store_true",
+                    help="only compare the letter-free scorers (use this to choose one on the pilot)")
     ap.add_argument("--subset", default="all", choices=["all", "standalone"],
                     help="standalone = drop 'which of the following' questions")
     ap.add_argument("--boot", type=int, default=2000)
     args = ap.parse_args()
-    d = load(args.results, args.score)
+
+    if args.compare_scores:
+        print(f"{'scorer':11} {'lang':4} {'acc':>6} {'bin0':>6} {'bin1':>6} {'bin2':>6}")
+        for name, l, acc, *bins in compare_scores(args.results):
+            print(f"{name:11} {l:4} {acc:6.3f} " + " ".join(f"{b:6.3f}" for b in bins))
+        return
+
+    d = load(args.results, args.score, args.conf)
     if args.subset == "standalone":
         keep = ~d["needs_options"]
         for k in ("conf", "chosen", "single", "original", "averaged", "score_correct"):
@@ -113,6 +159,7 @@ def main():
         d["ids"] = [i for i, k in zip(d["ids"], keep) if k]
     cuts, point, ci, groups = analyze(d, args.boot)
 
+    print(f"scorer: {args.score}   confidence: {args.conf}")
     print(f"questions: {len(d['ids'])}   confidence cut-offs: {np.round(cuts, 3)}")
     print("mean probability mass on A-D:", {l: round(float(m), 3) for l, m in zip(d["langs"], d["letter_mass"])})
     print("\nlang bin    n  scorer_acc  null_bias")

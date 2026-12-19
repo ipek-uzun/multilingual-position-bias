@@ -3,3 +3,4 @@ transformers>=4.56
 datasets
 numpy
 accelerate
+jinja2>=3.1
