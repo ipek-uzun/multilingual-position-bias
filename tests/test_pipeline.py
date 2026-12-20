@@ -7,6 +7,10 @@ from prepare_data import build, POSITIONAL
 from run_model import rotate, run, rescore
 from analyze import load, analyze, compare_scores
 from letter_vs_position import compare
+from degrade import degrade_record, drop_words, corrupt_chars
+import random
+from run_degraded import preview
+from induced_uncertainty import analyze_induced, per_question, interp_at, parse_name
 
 def simulate(path, behaviour, n=60):
     rng = np.random.default_rng(1)
@@ -121,9 +125,60 @@ def test_tiny_model(tmp):
     assert len(new.read_text().splitlines()) == 6
     analyze(load(new, "pmi_mean"), n_boot=20)
 
+def test_degrade():
+    rec = {"id": "q1", "lang": "en", "gold": 2, "needs_options": False,
+           "question": "Which of the following is the capital of France and why is it so?",
+           "options": ["Paris, France", "Rome", "Oslo", "Bern"]}
+    a, b = degrade_record(rec, "words", 0.5, 0), degrade_record(rec, "words", 0.5, 0)
+    assert a == b                                              # deterministic
+    assert a["options"] == rec["options"] and a["gold"] == 2   # options and gold untouched
+    assert 1 <= len(a["question"].split()) < len(rec["question"].split())
+    assert degrade_record(rec, "words", 0.0, 0)["question"] == rec["question"]
+    assert len(drop_words("a b c", 1.0, random.Random(1)).split()) == 1   # keeps one word
+    c = degrade_record(rec, "chars", 1.0, 0)
+    assert c["question"] != rec["question"] and len(c["question"]) == len(rec["question"])
+    assert all(x == y for x, y in zip(c["question"], rec["question"]) if not x.isalpha())
+    assert all(x != y for x, y in zip(c["question"], rec["question"]) if y.isalpha())
+    assert degrade_record(rec, "chars", 0.0, 0)["options"] == rec["options"]
+    assert "words" in preview([rec], ["words", "chars"], lambda m: [0.5])
+
+def sim_mix(path, lang, n_perfect_blocks, n=80):
+    """Blocks of 4 questions (gold 0..3). Perfect blocks follow the content; the others always pick slot 0."""
+    with open(path, "a") as f:
+        for q in range(n):
+            gold, perfect = q % 4, (q // 4) < n_perfect_blocks
+            probs = []
+            for s in range(4):
+                _, order = rotate(list("wxyz"), s)
+                p = [0.01] * 4
+                p[order.index(gold) if perfect else 0] = 0.97 if perfect else 0.97 - 0.001 * s
+                probs.append(p)
+            f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "slot_probs": probs}) + "\n")
+
+def test_induced(tmp):
+    assert np.isnan(interp_at([0.2, 0.5], [0.3, 0.1], 0.9))
+    assert abs(interp_at([0.5, 0.2], [0.1, 0.3], 0.35) - 0.2) < 1e-12
+    assert parse_name("x/qwen3b_words_0.95.jsonl") == ("words", 0.95)
+    # curve: bias = 1 - accuracy. en perfect (acc 1, bias 0); xx has acc 0.4375 and bias 0.5625.
+    main, w1, w2 = tmp / "m.jsonl", tmp / "m_words_0.5.jsonl", tmp / "m_words_0.9.jsonl"
+    for f in (main, w1, w2):
+        f.write_text("")
+    sim_mix(main, "en", 20); sim_mix(main, "xx", 5)
+    sim_mix(w1, "en", 10); sim_mix(w2, "en", 0)
+    ref = {l: per_question(main, l) for l in ("en", "xx")}
+    deg = {("words", 0.5): per_question(w1), ("words", 0.9): per_question(w2)}
+    res = analyze_induced(ref, deg, n_boot=50)
+    by = {c["name"]: c for c in res["conditions"]}
+    assert abs(by["en (no degradation)"]["bias"]) < 1e-12 and by["en (no degradation)"]["acc"] == 1.0
+    assert abs(by["en words 0.5"]["acc"] - 0.625) < 1e-12 and abs(by["en words 0.5"]["bias"] - 0.375) < 1e-12
+    assert abs(by["en words 0.9"]["bias"] - 0.75) < 1e-12
+    m = res["matched"][0]
+    assert m["lang"] == "xx" and abs(m["lang_bias"] - 0.5625) < 1e-12
+    assert abs(m["english_pred"] - 0.5625) < 1e-12 and abs(m["diff"]) < 1e-12   # same curve -> no difference
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         test_filter(); test_build(); test_known_behaviour(t); test_score_and_confidence_options(t)
-        test_letter_vs_position(t); test_tiny_model(t)
+        test_letter_vs_position(t); test_degrade(); test_induced(t); test_tiny_model(t)
     print("all tests passed")
