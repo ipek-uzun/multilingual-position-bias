@@ -160,21 +160,34 @@ def statistics(d, bins, w, null):
         out[f"RQ2/gap_change_calorig_vs_original/{ref}-{l}"] = gaps["cal_original"] - gaps["original"]
     return out
 
-def analyze(d, n_boot=2000, seed=0, bin_mode="pooled"):
+def subjects_of(ids):
+    """MMLU ids look like 'subject/split/number'. Returns subject index per question, or None."""
+    names = [str(i).split("/")[0] if "/" in str(i) else None for i in ids]
+    if any(n is None for n in names) or len(set(names)) < 2:
+        return None
+    uniq = sorted(set(names))
+    return np.array([uniq.index(n) for n in names])
+
+def _weights(rng, n, subj):
+    """Bootstrap weights per question: resample whole questions, or whole subjects (questions of one
+    subject are not independent) when subj is given."""
+    if subj is None:
+        return np.bincount(rng.integers(0, n, n), minlength=n).astype(float)
+    k = subj.max() + 1
+    return np.bincount(rng.integers(0, k, k), minlength=k).astype(float)[subj]
+
+def _run(d, n_boot, seed, bin_mode, cluster):
     rng = np.random.default_rng(seed)
     n = len(d["ids"])
+    subj = subjects_of(d["ids"]) if cluster == "subject" else None
     cuts, bins = make_bins(d["conf"], bin_mode)            # [L,Q]
     null = Null(d["chosen"], rng)
     point = statistics(d, bins, np.ones(n), null)
     boot = {k: [] for k in point}
-    for _ in range(n_boot):                                # resample whole questions, all languages together
-        w = np.bincount(rng.integers(0, n, n), minlength=n).astype(float)
+    for _ in range(n_boot):                                # resample whole questions (or subjects), all languages together
+        w = _weights(rng, n, subj)
         for k, v in statistics(d, bins, w, null).items():
             boot[k].append(v)
-    with warnings.catch_warnings():                        # empty bins give NaN, reported as such
-        warnings.simplefilter("ignore", RuntimeWarning)
-        ci = {k: np.nanpercentile(v, [2.5, 97.5]) if not np.all(np.isnan(v)) else np.array([np.nan, np.nan])
-              for k, v in boot.items()}
     groups = {}
     for i, l in enumerate(d["langs"]):
         for b in range(3):
@@ -185,9 +198,50 @@ def analyze(d, n_boot=2000, seed=0, bin_mode="pooled"):
                 # sanity check: accuracy of the letter-free scorer should rise with the bin
                 "scorer_acc": float(d["score_correct"][i][m].mean()) if m.any() else np.nan,
             }
-    return cuts, point, ci, groups
+    boot = {k: np.array(v) for k, v in boot.items()}
+    return cuts, point, boot, groups, (None if subj is None else int(subj.max() + 1))
 
-def sensitivity(path, standalone=False, n_boot=500):
+def _pct(v, q):
+    with warnings.catch_warnings():                        # empty bins give NaN, reported as such
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanpercentile(v, q) if not np.all(np.isnan(v)) else np.full(len(q), np.nan)
+
+def analyze(d, n_boot=2000, seed=0, bin_mode="pooled", cluster="subject"):
+    cuts, point, boot, groups, _ = _run(d, n_boot, seed, bin_mode, cluster)
+    return cuts, point, {k: _pct(v, [2.5, 97.5]) for k, v in boot.items()}, groups
+
+def p_value(v, point):
+    """Two-sided bootstrap p-value for 'estimate = 0' (percentile method, +1 smoothing)."""
+    v = v[~np.isnan(v)]
+    if len(v) == 0 or np.isnan(point):
+        return np.nan
+    lo, hi = (v <= 0).sum(), (v >= 0).sum()
+    return float(min(1.0, 2 * (min(lo, hi) + 1) / (len(v) + 1)))
+
+def holm(pvals):
+    """Holm-Bonferroni adjusted p-values for a dict {name: p}."""
+    names = [k for k, p in pvals.items() if not np.isnan(p)]
+    order = sorted(names, key=lambda k: pvals[k])
+    adj, running = {}, 0.0
+    for r, k in enumerate(order):
+        running = max(running, min(1.0, (len(order) - r) * pvals[k]))
+        adj[k] = running
+    return adj
+
+def equivalence(v, point, margin):
+    """TOST via the bootstrap: equivalent if the 90% CI lies inside (-margin, +margin).
+    Returns (verdict, 90% CI). 'different' means the 95% CI excludes 0."""
+    lo90, hi90 = _pct(v, [5, 95])
+    lo95, hi95 = _pct(v, [2.5, 97.5])
+    if np.isnan(point):
+        return "n/a", (lo90, hi90)
+    if -margin < lo90 and hi90 < margin:
+        return "equivalent", (lo90, hi90)
+    if lo95 > 0 or hi95 < 0:
+        return "different", (lo90, hi90)
+    return "inconclusive", (lo90, hi90)
+
+def sensitivity(path, standalone=False, n_boot=500, cluster="subject"):
     """Primary RQ1 estimate under other confidence definitions / binning (all exploratory)."""
     configs = [("letterfree", "score_mean", "pooled"), ("letterfree", "score_mean", "perlang"),
                ("letterfree", "score_sum", "pooled"), ("letterfree", "pmi_mean", "pooled"),
@@ -199,7 +253,7 @@ def sensitivity(path, standalone=False, n_boot=500):
             d = load(path, score, conf, standalone)
         except SystemExit:
             continue
-        _, point, ci, _ = analyze(d, n_boot, bin_mode=mode)
+        _, point, ci, _ = analyze(d, n_boot, bin_mode=mode, cluster=cluster)
         for k in point:
             if k.startswith(("RQ1/excess_diff_raw", "RQ1/excess_diff_within_bins")):
                 rows.append((f"{conf}/{score}/{mode}", k, point[k], *ci[k]))
@@ -235,6 +289,13 @@ def main():
     ap.add_argument("--subset", default="all", choices=["all", "standalone"],
                     help="standalone = drop 'which of the following' questions")
     ap.add_argument("--boot", type=int, default=2000)
+    ap.add_argument("--cluster", default="subject", choices=["subject", "question"],
+                    help="bootstrap unit: whole MMLU subjects (default; falls back to questions if ids "
+                         "have no subject) or single questions")
+    ap.add_argument("--margin-bias", type=float, default=0.02,
+                    help="equivalence margin for excess-bias differences (set it BEFORE looking at results)")
+    ap.add_argument("--margin-acc", type=float, default=0.03,
+                    help="equivalence margin for accuracy-gap changes")
     args = ap.parse_args()
 
     if args.compare_scores:
@@ -246,15 +307,17 @@ def main():
         print("excess = observed bias minus the bias expected from group size alone")
         print("avg/entropy confidence share rotations with the bias measure (partly circular)\n")
         print(f"{'config (conf/score/bins)':36} {'estimate':42} value    95% CI")
-        for cfg, k, v, lo, hi in sensitivity(args.results, args.subset == "standalone", min(args.boot, 500)):
+        for cfg, k, v, lo, hi in sensitivity(args.results, args.subset == "standalone", min(args.boot, 500), args.cluster):
             print(f"{cfg:36} {k:42} {v:+.3f}  [{lo:+.3f}, {hi:+.3f}]")
         return
 
     d = load(args.results, args.score, args.conf, args.subset == "standalone")
-    cuts, point, ci, groups = analyze(d, args.boot, bin_mode=args.bins)
+    cuts, point, boot, groups, n_subj = _run(d, args.boot, 0, args.bins, args.cluster)
+    ci = {k: _pct(v, [2.5, 97.5]) for k, v in boot.items()}
 
     print(f"scorer: {args.score}   confidence: {args.conf}   bins: {args.bins}   subset: {args.subset}")
     print(f"questions: {len(d['ids'])}   confidence cut-offs: {np.round(cuts, 3).tolist()}")
+    print("bootstrap unit:", f"{n_subj} subjects (whole subjects resampled)" if n_subj else "questions")
     print("mean probability mass on A-D:", {l: round(float(m), 3) for l, m in zip(d["langs"], d["letter_mass"])})
     print("\nlang bin    n  scorer_acc  null_bias")
     for (l, b), g in groups.items():
@@ -265,6 +328,23 @@ def main():
     for k, v in point.items():
         star = "*" if k.startswith(PRIMARY) else " "
         print(f"{star} {k:54} {v:+.3f}  [{ci[k][0]:+.3f}, {ci[k][1]:+.3f}]   {(ci[k][1] - ci[k][0]) / 2:.3f}")
+
+    prim = [k for k in point if k.startswith(PRIMARY)]
+    pv = {k: p_value(boot[k], point[k]) for k in prim}
+    adj = holm(pv)
+    print(f"\nPrimary tests (H0: difference = 0), Holm-adjusted over {len(adj)} tests")
+    print(f"  {'estimate':54} value    p       p_holm")
+    for k in prim:
+        print(f"  {k:54} {point[k]:+.3f}  {pv[k]:.3f}   {adj.get(k, float('nan')):.3f}")
+    print("\nEquivalence (TOST via bootstrap: 90% CI inside +-margin). Margins:",
+          f"bias {args.margin_bias}, accuracy {args.margin_acc}")
+    print(f"  {'estimate':54} value    90% CI              verdict")
+    for k in prim:
+        m = args.margin_bias if k.startswith("RQ1") else args.margin_acc
+        verdict, (lo, hi) = equivalence(boot[k], point[k], m)
+        print(f"  {k:54} {point[k]:+.3f}  [{lo:+.3f}, {hi:+.3f}]   {verdict}")
+    print("  equivalent = no difference larger than the margin; different = 95% CI excludes 0;")
+    print("  inconclusive = neither (the sample cannot decide).")
 
 if __name__ == "__main__":
     main()

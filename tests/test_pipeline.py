@@ -5,7 +5,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from prepare_data import build, POSITIONAL
 from run_model import rotate, run, rescore
-from analyze import load, analyze, compare_scores, make_bins, sensitivity
+from analyze import (load, analyze, compare_scores, make_bins, sensitivity, subjects_of, _weights,
+                     holm, p_value, equivalence, _run)
+from pooled_curve import fit_curve, predict, conditions, analyze_pooled
 from letter_vs_position import compare
 from degrade import degrade_record, drop_words, corrupt_chars
 import random
@@ -263,10 +265,70 @@ def test_slot_calibration(tmp_path):
     assert point["acc/cal_original/sw"] < 0.4             # no content in sw: nothing to recover
     assert point["RQ2/gap_calibrated/en-sw"] > 0.5
 
+def test_subject_cluster(tmp_path):
+    ids = [f"s{q % 5}/test/{q}" for q in range(50)]
+    subj = subjects_of(ids)
+    assert subj is not None and subj.max() == 4
+    assert subjects_of(list(range(10))) is None and subjects_of(["a/x/1", "a/x/2"]) is None
+    w = _weights(np.random.default_rng(0), 50, subj)
+    assert all(len(set(w[subj == k])) == 1 for k in range(5))       # whole subjects share one weight
+    # end to end: ids with subjects -> cluster bootstrap runs and reports the number of subjects
+    simulate_noise(tmp_path / "n.jsonl", n=60)
+    rows = [json.loads(l) for l in open(tmp_path / "n.jsonl")]
+    with open(tmp_path / "subj.jsonl", "w") as f:
+        for r in rows:
+            f.write(json.dumps({**r, "id": f"s{r['id'] % 6}/test/{r['id']}"}) + "\n")
+    d = load(tmp_path / "subj.jsonl")
+    _, _, _, _, n_subj = _run(d, 20, 0, "pooled", "subject")
+    assert n_subj == 6
+    assert _run(d, 20, 0, "pooled", "question")[4] is None
+
+def test_holm_and_equivalence():
+    adj = holm({"a": 0.01, "b": 0.04, "c": 0.03, "d": float("nan")})
+    assert abs(adj["a"] - 0.03) < 1e-12 and abs(adj["c"] - 0.06) < 1e-12 and abs(adj["b"] - 0.06) < 1e-12
+    assert "d" not in adj
+    rng = np.random.default_rng(0)
+    assert equivalence(rng.normal(0.0, 0.005, 2000), 0.0, 0.02)[0] == "equivalent"
+    assert equivalence(rng.normal(0.1, 0.005, 2000), 0.1, 0.02)[0] == "different"
+    assert equivalence(rng.normal(0.0, 0.05, 2000), 0.0, 0.02)[0] == "inconclusive"
+    assert p_value(rng.normal(0.1, 0.01, 2000), 0.1) < 0.01
+    assert p_value(rng.normal(0.0, 0.01, 2000), 0.0) > 0.5
+
+def test_fit_curve():
+    xs, ys = fit_curve([0.2, 0.4, 0.6, 0.8], [0.5, 0.1, 0.3, 0.0])      # 0.1 -> 0.3 violates "non-increasing"
+    assert np.all(np.diff(ys) <= 1e-12) and abs(ys[1] - 0.2) < 1e-12 and abs(ys[2] - 0.2) < 1e-12
+    assert abs(predict(xs, ys, 0.3) - 0.35) < 1e-12
+    assert np.isnan(predict(xs, ys, 0.9)) and np.isnan(predict(xs, ys, 0.1))
+
+def test_pooled(tmp_path):
+    # same construction as test_induced: 'xx' lies exactly on the English degradation curve (bias = 1 - acc)
+    main, w1, w2 = tmp_path / "m.jsonl", tmp_path / "m_words_0.5.jsonl", tmp_path / "m_words_0.9.jsonl"
+    for f in (main, w1, w2):
+        f.write_text("")
+    sim_mix(main, "en", 20); sim_mix(main, "xx", 5); sim_mix(w1, "en", 10); sim_mix(w2, "en", 0)
+    conds, tables = conditions([main], [w1, w2])
+    assert [c["label"] for c in conds] == ["m en", "m xx", "m en words 0.5", "m en words 0.9"]
+    res = analyze_pooled(conds, tables, "en", n_boot=30)
+    xx = [r for r in res["rows"] if r["lang"] == "xx"][0]
+    assert abs(xx["acc"] - 0.4375) < 1e-9 and abs(xx["resid"]) < 0.05
+    res2 = analyze_pooled(*conditions([main], [w1, w2]), "loo", n_boot=20)
+    assert len(res2["rows"]) == 4
+    # residuals directly: a language above / on / below the English curve (excess 0.7 at acc 0.25, 0.1 at acc 0.75)
+    from pooled_curve import residuals
+    conds = [{"lang": "en", "kind": "lang"}, {"lang": "en", "kind": "deg"}, {"lang": "en", "kind": "deg"},
+             {"lang": "zz", "kind": "lang"}]
+    acc = np.array([0.9, 0.25, 0.75, 0.5])
+    for ex_zz, expected in ((0.55, +0.15), (0.4, 0.0), (0.2, -0.2)):
+        ex = np.array([0.0, 0.7, 0.1, ex_zz])
+        pred, r = residuals(conds, acc, ex, "en")[3]
+        assert abs(pred - 0.4) < 1e-9 and abs(r - expected) < 1e-9
+    assert np.isnan(residuals(conds, np.array([0.9, 0.25, 0.75, 0.2]), ex, "en")[3][0])   # outside the range
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         test_filter(); test_build(); test_known_behaviour(t); test_score_and_confidence_options(t)
         test_letter_vs_position(t); test_degrade(); test_induced(t); test_tiny_model(t)
         test_null_correction(t); test_bins_and_conf_options(t); test_standalone(t); test_slot_calibration(t)
+        test_subject_cluster(t); test_holm_and_equivalence(); test_fit_curve(); test_pooled(t)
     print("all tests passed")
