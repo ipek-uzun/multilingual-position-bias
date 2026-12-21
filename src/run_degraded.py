@@ -3,7 +3,7 @@ import argparse, json
 from pathlib import Path
 from degrade import MODES, degrade_record
 
-DEFAULT_RATES = {"words": [0.5, 0.8, 0.95], "chars": [0.15, 0.3, 0.5]}
+DEFAULT_RATES = {"words": [0.5, 0.8, 0.95], "chars": [0.15, 0.3, 0.5], "both": [0.3, 0.5, 0.7]}
 
 def load_records(path, lang, limit=None):
     recs = [r for r in map(json.loads, open(path, encoding="utf-8")) if r["lang"] == lang]
@@ -17,7 +17,7 @@ def preview(records, modes, rates_for, seed=0, n=3):
             for r in records[:n]:
                 d = degrade_record(r, mode, rate, seed)
                 lines.append("Q: " + d["question"][:300])
-                if mode == "chars":
+                if mode in ("chars", "both"):
                     lines.append("   options: " + " | ".join(o[:60] for o in d["options"]))
     return "\n".join(lines)
 
@@ -28,7 +28,8 @@ def main():
     ap.add_argument("--outdir")
     ap.add_argument("--data", default="data/questions.jsonl")
     ap.add_argument("--lang", default="en")
-    ap.add_argument("--modes", nargs="+", default=list(MODES), choices=MODES)
+    ap.add_argument("--modes", nargs="+", default=["words", "chars"], choices=MODES,
+                    help="default: words chars; add 'both' to also drop words in the options")
     ap.add_argument("--rates", nargs="+", type=float, help="use these rates for every mode")
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--seed", type=int, default=0)

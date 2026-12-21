@@ -1,13 +1,15 @@
 """Degrade English questions to induce uncertainty (a controlled manipulation).
 
 words: randomly drop a share of the words in the question text (options stay intact).
+both:  drop words in the question AND in every option (each text keeps at least one word), so the
+       answer cannot be recovered from intact options. Reaches lower accuracy than "words".
 chars: replace a share of the letters with random letters, in the question AND the options
        (garbled text, a bit like reading a language one barely knows).
 The gold answer never changes. The same seed gives the same degraded text.
 """
 import random
 
-MODES = ("words", "chars")
+MODES = ("words", "chars", "both")
 
 def _rng(seed, mode, rate, qid):
     return random.Random(f"{seed}|{mode}|{rate}|{qid}")
@@ -37,6 +39,9 @@ def degrade_record(rec, mode, rate, seed=0):
     out = dict(rec)
     if mode == "words":
         out["question"] = drop_words(rec["question"], rate, rng)
+    elif mode == "both":
+        out["question"] = drop_words(rec["question"], rate, rng)
+        out["options"] = [drop_words(o, rate, rng) for o in rec["options"]]
     elif mode == "chars":
         out["question"] = corrupt_chars(rec["question"], rate, rng)
         out["options"] = [corrupt_chars(o, rate, rng) for o in rec["options"]]

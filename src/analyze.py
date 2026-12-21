@@ -131,6 +131,9 @@ def statistics(d, bins, w, null):
     out, langs = {}, d["langs"]
     for i, l in enumerate(langs):
         out[f"bias/all/{l}"] = tvd(d["chosen"][i], w)
+        total = w @ d["chosen"][i]
+        for j in range(4):                                  # share of picks per slot (= per letter in ABCD runs)
+            out[f"share/slot{j}/{l}"] = total[j] / total.sum()
         out[f"excess/all/{l}"] = out[f"bias/all/{l}"] - null.tvd(i, w)
         for b in range(3):
             wb = w * (bins[i] == b)
@@ -324,8 +327,15 @@ def main():
         print(f"{l:4} {b:3} {g['n']:5}  {g['scorer_acc']:10.3f}  {g['null_bias']:9.3f}")
     print("\nbias = TVD of chosen-slot shares from uniform; excess = bias minus the size-only null.")
     print("* = primary estimate. half-width = smallest effect this sample can tell apart from 0.")
+    print("\nSlot preference: share of all picks per answer slot (uniform = 0.25), 95% CI")
+    for l in d["langs"]:
+        cells = [f"{'ABCD'[j]} {point[f'share/slot{j}/{l}']:.2f} [{ci[f'share/slot{j}/{l}'][0]:.2f},{ci[f'share/slot{j}/{l}'][1]:.2f}]"
+                 for j in range(4)]
+        print(f"  {l:3}  " + "   ".join(cells))
     print(f"\n  {'estimate':54} value    95% CI             half-width")
     for k, v in point.items():
+        if k.startswith("share/"):
+            continue
         star = "*" if k.startswith(PRIMARY) else " "
         print(f"{star} {k:54} {v:+.3f}  [{ci[k][0]:+.3f}, {ci[k][1]:+.3f}]   {(ci[k][1] - ci[k][0]) / 2:.3f}")
 

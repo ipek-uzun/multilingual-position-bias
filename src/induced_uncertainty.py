@@ -8,7 +8,7 @@ import numpy as np
 from analyze import null_tvd
 
 def parse_name(path):
-    m = re.search(r"_(words|chars)_(\d+(?:\.\d+)?)\.jsonl$", str(path))
+    m = re.search(r"_(words|chars|both)_(\d+(?:\.\d+)?)\.jsonl$", str(path))
     if not m:
         raise SystemExit(f"Cannot read mode and rate from the file name: {path}")
     return m.group(1), float(m.group(2))

@@ -44,7 +44,7 @@ def predict(xs, ys, x):
     return float(np.interp(x, xs, ys))
 
 def model_of_degraded(path):
-    return re.sub(r"_(words|chars)_\d+(?:\.\d+)?\.jsonl$", "", Path(path).name)
+    return re.sub(r"_(words|chars|both)_\d+(?:\.\d+)?\.jsonl$", "", Path(path).name)
 
 def conditions(main_paths, degraded_paths):
     """Returns (conds, tables). A cond is a dict; the table is {id: (picks per slot, correct)}."""

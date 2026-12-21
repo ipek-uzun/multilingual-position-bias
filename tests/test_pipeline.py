@@ -142,6 +142,10 @@ def test_degrade():
     assert all(x == y for x, y in zip(c["question"], rec["question"]) if not x.isalpha())
     assert all(x != y for x, y in zip(c["question"], rec["question"]) if y.isalpha())
     assert degrade_record(rec, "chars", 0.0, 0)["options"] == rec["options"]
+    b = degrade_record(rec, "both", 0.8, 0)
+    assert b["gold"] == 2 and len(b["options"]) == 4 and all(len(o.split()) >= 1 for o in b["options"])
+    assert 1 <= len(b["question"].split()) < len(rec["question"].split()) and b == degrade_record(rec, "both", 0.8, 0)
+    assert degrade_record(rec, "both", 0.0, 0)["options"] == rec["options"]
     assert "words" in preview([rec], ["words", "chars"], lambda m: [0.5])
 
 def sim_mix(path, lang, n_perfect_blocks, n=80):
@@ -225,6 +229,7 @@ def test_null_correction(tmp_path):
     simulate(tmp_path / "fs.jsonl", "first_slot")
     _, p2, _, _ = analyze(load(tmp_path / "fs.jsonl"), n_boot=20)
     assert p2["excess/all/en"] > 0.65
+    assert abs(p2["share/slot0/en"] - 1.0) < 1e-9 and abs(sum(p2[f"share/slot{j}/en"] for j in range(4)) - 1) < 1e-9
 
 def test_bins_and_conf_options(tmp_path):
     simulate_noise(tmp_path / "noise.jsonl")
