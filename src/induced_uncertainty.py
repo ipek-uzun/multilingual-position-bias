@@ -82,7 +82,7 @@ def main():
     args = ap.parse_args()
     langs = sorted({json.loads(l)["lang"] for l in open(args.main, encoding="utf-8")})
     ref = {l: per_question(args.main, l) for l in langs}
-    deg = {parse_name(p): per_question(p) for p in args.degraded}
+    deg = {parse_name(p): per_question(p, "en") for p in args.degraded}   # English only, even if a file has more languages
     res = analyze_induced(ref, deg, args.boot)
     print(f"questions: {len(res['ids'])} (the same questions in every row)\n")
     print(f"{'condition':22} {'acc':>6} {'bias':>7}  {'95% CI':16} {'noise':>6}")

@@ -8,6 +8,7 @@ from run_model import rotate, run, rescore
 from analyze import (load, analyze, compare_scores, make_bins, sensitivity, subjects_of, _weights,
                      holm, p_value, equivalence, _run)
 from pooled_curve import fit_curve, predict, conditions, analyze_pooled
+from induced_uncertainty import per_question
 from letter_vs_position import compare
 from degrade import degrade_record, drop_words, corrupt_chars
 import random
@@ -316,6 +317,12 @@ def test_pooled(tmp_path):
     res = analyze_pooled(conds, tables, "en", n_boot=30)
     xx = [r for r in res["rows"] if r["lang"] == "xx"][0]
     assert abs(xx["acc"] - 0.4375) < 1e-9 and abs(xx["resid"]) < 0.05
+    # a degraded file that also holds other languages (older runs): only the English records may count
+    mixed = tmp_path / "m_words_0.7.jsonl"
+    sim_mix(mixed, "en", 10); sim_mix(mixed, "xx", 0)
+    _, tabs = conditions([main], [mixed])
+    assert abs(np.mean([v[1] for v in tabs[-1].values()]) - np.mean([v[1] for v in per_question(mixed, "en").values()])) < 1e-12
+    assert len(tabs[-1]) == len(per_question(mixed, "en"))
     res2 = analyze_pooled(*conditions([main], [w1, w2]), "loo", n_boot=20)
     assert len(res2["rows"]) == 4
     # residuals directly: a language above / on / below the English curve (excess 0.7 at acc 0.25, 0.1 at acc 0.75)

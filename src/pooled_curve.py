@@ -60,7 +60,7 @@ def conditions(main_paths, degraded_paths):
         mode, rate = parse_name(p)
         model = model_of_degraded(p)
         conds.append({"model": model, "lang": "en", "kind": "deg", "label": f"{model} en {mode} {rate}"})
-        tables.append(per_question(p))
+        tables.append(per_question(p, "en"))      # English only, even if a file has more languages
     return conds, tables
 
 def residuals(conds, acc, ex, mode):
