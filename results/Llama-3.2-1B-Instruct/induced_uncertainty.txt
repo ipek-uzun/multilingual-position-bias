@@ -1,0 +1,33 @@
+questions: 500 (the same questions in every row)
+
+condition                 acc    bias  95% CI            noise
+en (no degradation)     0.436   0.159  [0.131, 0.182]    0.019
+de (original)           0.384   0.155  [0.136, 0.182]    0.019
+id (original)           0.388   0.293  [0.262, 0.326]    0.023
+sw (original)           0.306   0.630  [0.611, 0.651]    0.028
+en both 0.3             0.334   0.182  [0.156, 0.207]    0.021
+en both 0.5             0.316   0.238  [0.213, 0.263]    0.021
+en both 0.7             0.288   0.241  [0.218, 0.264]    0.021
+en chars 0.15           0.306   0.259  [0.232, 0.288]    0.023
+en chars 0.3            0.284   0.328  [0.303, 0.360]    0.026
+en chars 0.5            0.272   0.355  [0.331, 0.380]    0.027
+en words 0.5            0.374   0.251  [0.225, 0.276]    0.022
+en words 0.8            0.358   0.378  [0.347, 0.413]    0.024
+en words 0.95           0.330   0.460  [0.433, 0.489]    0.025
+
+Matched accuracy: English bias interpolated at the language's accuracy
+degradation lang  lang_acc lang_bias en_bias_at_acc difference  95% CI
+both        de       0.384     0.155          0.171     -0.016  [-0.072, +0.024]
+both        id       0.388     0.293          0.170     +0.123  [+0.065, +0.156]
+both        sw       0.306     0.630          0.239     +0.392  [+0.368, +0.457]
+chars       de       0.384     0.155          0.199     -0.044  [-0.114, +0.004]
+chars       id       0.388     0.293          0.196     +0.097  [+0.024, +0.139]
+chars       sw       0.306     0.630          0.259     +0.371  [+0.269, +0.407]
+words       de       0.384     0.155          0.236     -0.082  [-0.260, -0.016]
+words       id       0.388     0.293          0.230     +0.063  [-0.127, +0.123]
+words       sw       0.306     0.630            nan       +nan  [+nan, +nan]
+
+nan = English never reaches that accuracy with this degradation.
+difference = language bias - English bias at the same accuracy.
+  clearly > 0: the language is more biased than uncertainty alone would make English.
+  about 0:     uncertainty alone is enough to produce that much bias.

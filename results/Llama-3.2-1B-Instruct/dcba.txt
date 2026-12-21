@@ -1,0 +1,12 @@
+d_slot   = how much the shares per SLOT differ between the runs (small = position bias)
+d_letter = how much the shares per LETTER differ between the runs (small = letter bias)
+diff     = d_letter - d_slot  (> 0: position explains it better, < 0: letter does)
+
+de: n=200  d_slot=0.586  d_letter=0.305  diff=-0.281  95% CI [-0.346, -0.217]
+   slot shares ABCD run: [0.25 0.4  0.13 0.22]   DCBA run: [0.   0.06 0.38 0.56]
+en: n=200  d_slot=0.410  d_letter=0.474  diff=+0.064  95% CI [-0.026, +0.137]
+   slot shares ABCD run: [0.32 0.15 0.19 0.34]   DCBA run: [0.01 0.05 0.19 0.75]
+id: n=200  d_slot=0.667  d_letter=0.255  diff=-0.412  95% CI [-0.488, -0.335]
+   slot shares ABCD run: [0.54 0.17 0.08 0.21]   DCBA run: [0.01 0.03 0.24 0.72]
+sw: n=200  d_slot=0.911  d_letter=0.081  diff=-0.830  95% CI [-0.876, -0.774]
+   slot shares ABCD run: [0.9  0.01 0.02 0.07]   DCBA run: [0.   0.   0.01 0.98]

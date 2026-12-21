@@ -1,0 +1,161 @@
+scorer: pmi_mean   confidence: letterfree   bins: perlang   subset: all
+questions: 500   confidence cut-offs: [[0.34, 0.846], [0.253, 0.778], [0.292, 0.903], [0.321, 0.823]]
+bootstrap unit: 57 subjects (whole subjects resampled)
+mean probability mass on A-D: {'en': 0.952, 'de': 0.925, 'id': 0.97, 'sw': 0.915}
+
+lang bin    n  scorer_acc  null_bias
+en     0   167       0.311      0.035
+en     1   166       0.337      0.035
+en     2   167       0.371      0.031
+de     0   167       0.293      0.036
+de     1   166       0.241      0.033
+de     2   167       0.269      0.030
+id     0   167       0.234      0.041
+id     1   166       0.235      0.037
+id     2   167       0.269      0.036
+sw     0   167       0.222      0.050
+sw     1   166       0.217      0.051
+sw     2   167       0.240      0.046
+
+bias = TVD of chosen-slot shares from uniform; excess = bias minus the size-only null.
+* = primary estimate. half-width = smallest effect this sample can tell apart from 0.
+
+Slot preference: share of all picks per answer slot (uniform = 0.25), 95% CI
+  en   A 0.35 [0.28,0.41]   B 0.15 [0.12,0.19]   C 0.19 [0.16,0.22]   D 0.31 [0.27,0.35]
+  de   A 0.25 [0.20,0.29]   B 0.40 [0.36,0.46]   C 0.12 [0.10,0.15]   D 0.22 [0.20,0.25]
+  id   A 0.54 [0.49,0.60]   B 0.17 [0.14,0.21]   C 0.07 [0.05,0.08]   D 0.21 [0.18,0.25]
+  sw   A 0.88 [0.83,0.92]   B 0.02 [0.01,0.04]   C 0.02 [0.01,0.02]   D 0.08 [0.06,0.11]
+
+  estimate                                               value    95% CI             half-width
+  bias/all/en                                            +0.159  [+0.106, +0.211]   0.053
+  excess/all/en                                          +0.141  [+0.076, +0.182]   0.053
+  bias/bin0/en                                           +0.204  [+0.153, +0.260]   0.054
+  excess/bin0/en                                         +0.170  [+0.101, +0.211]   0.055
+  bias/bin1/en                                           +0.131  [+0.053, +0.204]   0.076
+  excess/bin1/en                                         +0.097  [+0.005, +0.155]   0.075
+  bias/bin2/en                                           +0.142  [+0.099, +0.191]   0.046
+  excess/bin2/en                                         +0.111  [+0.052, +0.142]   0.045
+  acc/original/en                                        +0.378  [+0.323, +0.435]   0.056
+  acc/single/en                                          +0.391  [+0.348, +0.441]   0.046
+  acc/averaged/en                                        +0.436  [+0.382, +0.495]   0.056
+  acc/cal_original/en                                    +0.388  [+0.337, +0.447]   0.055
+  acc/calibrated/en                                      +0.436  [+0.383, +0.495]   0.056
+  bias/all/de                                            +0.155  [+0.130, +0.215]   0.042
+  excess/all/de                                          +0.135  [+0.104, +0.183]   0.040
+  bias/bin0/de                                           +0.199  [+0.154, +0.263]   0.055
+  excess/bin0/de                                         +0.164  [+0.102, +0.204]   0.051
+  bias/bin1/de                                           +0.152  [+0.122, +0.216]   0.047
+  excess/bin1/de                                         +0.117  [+0.075, +0.161]   0.043
+  bias/bin2/de                                           +0.145  [+0.111, +0.194]   0.041
+  excess/bin2/de                                         +0.116  [+0.071, +0.149]   0.039
+  acc/original/de                                        +0.338  [+0.284, +0.401]   0.059
+  acc/single/de                                          +0.339  [+0.305, +0.378]   0.036
+  acc/averaged/de                                        +0.384  [+0.345, +0.426]   0.041
+  acc/cal_original/de                                    +0.336  [+0.287, +0.390]   0.051
+  acc/calibrated/de                                      +0.386  [+0.347, +0.426]   0.040
+  bias/all/id                                            +0.293  [+0.244, +0.350]   0.053
+  excess/all/id                                          +0.270  [+0.214, +0.316]   0.051
+  bias/bin0/id                                           +0.370  [+0.306, +0.446]   0.070
+  excess/bin0/id                                         +0.329  [+0.247, +0.381]   0.067
+  bias/bin1/id                                           +0.316  [+0.249, +0.391]   0.071
+  excess/bin1/id                                         +0.279  [+0.199, +0.332]   0.066
+  bias/bin2/id                                           +0.228  [+0.174, +0.287]   0.056
+  excess/bin2/id                                         +0.189  [+0.119, +0.229]   0.055
+  acc/original/id                                        +0.286  [+0.247, +0.334]   0.044
+  acc/single/id                                          +0.323  [+0.299, +0.351]   0.026
+  acc/averaged/id                                        +0.388  [+0.352, +0.431]   0.039
+  acc/cal_original/id                                    +0.362  [+0.324, +0.406]   0.041
+  acc/calibrated/id                                      +0.392  [+0.353, +0.439]   0.043
+  bias/all/sw                                            +0.630  [+0.584, +0.667]   0.041
+  excess/all/sw                                          +0.601  [+0.544, +0.625]   0.041
+  bias/bin0/sw                                           +0.659  [+0.606, +0.696]   0.045
+  excess/bin0/sw                                         +0.611  [+0.534, +0.628]   0.047
+  bias/bin1/sw                                           +0.667  [+0.629, +0.697]   0.034
+  excess/bin1/sw                                         +0.611  [+0.551, +0.622]   0.036
+  bias/bin2/sw                                           +0.566  [+0.505, +0.626]   0.061
+  excess/bin2/sw                                         +0.519  [+0.440, +0.554]   0.057
+  acc/original/sw                                        +0.232  [+0.195, +0.272]   0.039
+  acc/single/sw                                          +0.269  [+0.253, +0.289]   0.018
+  acc/averaged/sw                                        +0.306  [+0.268, +0.350]   0.041
+  acc/cal_original/sw                                    +0.280  [+0.246, +0.312]   0.033
+  acc/calibrated/sw                                      +0.320  [+0.283, +0.361]   0.039
+  RQ1/bias_diff_raw/de-en                                -0.004  [-0.056, +0.096]   0.076
+  RQ1/bias_diff_within_bins/de-en                        +0.006  [-0.050, +0.085]   0.068
+  RQ1/bias_change/de-en                                  +0.011  [-0.016, +0.021]   0.019
+  RQ1/bias_diff_bin0/de-en                               -0.004  [-0.067, +0.085]   0.076
+  RQ1/bias_diff_bin1/de-en                               +0.021  [-0.059, +0.130]   0.095
+  RQ1/bias_diff_bin2/de-en                               +0.003  [-0.061, +0.074]   0.067
+  RQ1/excess_diff_raw/de-en                              -0.006  [-0.054, +0.095]   0.075
+* RQ1/excess_diff_within_bins/de-en                      +0.006  [-0.046, +0.081]   0.064
+  RQ1/excess_change/de-en                                +0.012  [-0.016, +0.022]   0.019
+  RQ1/excess_diff_bin0/de-en                             -0.006  [-0.064, +0.078]   0.071
+  RQ1/excess_diff_bin1/de-en                             +0.020  [-0.057, +0.124]   0.091
+  RQ1/excess_diff_bin2/de-en                             +0.005  [-0.056, +0.076]   0.066
+  RQ2/gap_original/en-de                                 +0.040  [-0.008, +0.083]   0.046
+  RQ2/gap_single/en-de                                   +0.051  [+0.019, +0.088]   0.034
+  RQ2/gap_averaged/en-de                                 +0.052  [+0.000, +0.103]   0.051
+  RQ2/gap_cal_original/en-de                             +0.052  [+0.009, +0.094]   0.042
+  RQ2/gap_calibrated/en-de                               +0.050  [-0.005, +0.104]   0.055
+  RQ2/gap_change_vs_original/en-de                       +0.012  [-0.039, +0.069]   0.054
+* RQ2/gap_change_vs_single/en-de                         +0.001  [-0.042, +0.040]   0.041
+  RQ2/gap_change_calorig_vs_original/en-de               +0.012  [-0.020, +0.051]   0.035
+  RQ1/bias_diff_raw/id-en                                +0.134  [+0.066, +0.207]   0.070
+  RQ1/bias_diff_within_bins/id-en                        +0.145  [+0.081, +0.207]   0.063
+  RQ1/bias_change/id-en                                  +0.011  [-0.014, +0.028]   0.021
+  RQ1/bias_diff_bin0/id-en                               +0.166  [+0.072, +0.267]   0.098
+  RQ1/bias_diff_bin1/id-en                               +0.185  [+0.072, +0.285]   0.106
+  RQ1/bias_diff_bin2/id-en                               +0.085  [+0.031, +0.141]   0.055
+  RQ1/excess_diff_raw/id-en                              +0.129  [+0.065, +0.200]   0.068
+* RQ1/excess_diff_within_bins/id-en                      +0.139  [+0.077, +0.197]   0.060
+  RQ1/excess_change/id-en                                +0.011  [-0.016, +0.025]   0.021
+  RQ1/excess_diff_bin0/id-en                             +0.159  [+0.067, +0.251]   0.092
+  RQ1/excess_diff_bin1/id-en                             +0.182  [+0.075, +0.276]   0.100
+  RQ1/excess_diff_bin2/id-en                             +0.078  [+0.023, +0.132]   0.055
+  RQ2/gap_original/en-id                                 +0.092  [+0.045, +0.136]   0.045
+  RQ2/gap_single/en-id                                   +0.068  [+0.036, +0.105]   0.035
+  RQ2/gap_averaged/en-id                                 +0.048  [+0.004, +0.093]   0.044
+  RQ2/gap_cal_original/en-id                             +0.026  [-0.016, +0.070]   0.043
+  RQ2/gap_calibrated/en-id                               +0.044  [-0.010, +0.094]   0.052
+  RQ2/gap_change_vs_original/en-id                       -0.044  [-0.087, +0.002]   0.044
+* RQ2/gap_change_vs_single/en-id                         -0.020  [-0.060, +0.016]   0.038
+  RQ2/gap_change_calorig_vs_original/en-id               -0.066  [-0.100, -0.029]   0.036
+  RQ1/bias_diff_raw/sw-en                                +0.471  [+0.428, +0.518]   0.045
+  RQ1/bias_diff_within_bins/sw-en                        +0.471  [+0.424, +0.514]   0.045
+  RQ1/bias_change/sw-en                                  +0.000  [-0.019, +0.004]   0.012
+  RQ1/bias_diff_bin0/sw-en                               +0.455  [+0.393, +0.512]   0.059
+  RQ1/bias_diff_bin1/sw-en                               +0.536  [+0.465, +0.605]   0.070
+  RQ1/bias_diff_bin2/sw-en                               +0.424  [+0.348, +0.495]   0.074
+  RQ1/excess_diff_raw/sw-en                              +0.460  [+0.412, +0.504]   0.046
+* RQ1/excess_diff_within_bins/sw-en                      +0.454  [+0.403, +0.489]   0.043
+  RQ1/excess_change/sw-en                                -0.006  [-0.028, -0.004]   0.012
+  RQ1/excess_diff_bin0/sw-en                             +0.441  [+0.375, +0.488]   0.056
+  RQ1/excess_diff_bin1/sw-en                             +0.514  [+0.440, +0.580]   0.070
+  RQ1/excess_diff_bin2/sw-en                             +0.408  [+0.328, +0.469]   0.070
+  RQ2/gap_original/en-sw                                 +0.146  [+0.092, +0.202]   0.055
+  RQ2/gap_single/en-sw                                   +0.121  [+0.088, +0.164]   0.038
+  RQ2/gap_averaged/en-sw                                 +0.130  [+0.070, +0.197]   0.063
+  RQ2/gap_cal_original/en-sw                             +0.108  [+0.054, +0.169]   0.058
+  RQ2/gap_calibrated/en-sw                               +0.116  [+0.057, +0.182]   0.063
+  RQ2/gap_change_vs_original/en-sw                       -0.016  [-0.070, +0.035]   0.053
+* RQ2/gap_change_vs_single/en-sw                         +0.009  [-0.038, +0.058]   0.048
+  RQ2/gap_change_calorig_vs_original/en-sw               -0.038  [-0.076, +0.004]   0.040
+
+Primary tests (H0: difference = 0), Holm-adjusted over 6 tests
+  estimate                                               value    p       p_holm
+  RQ1/excess_diff_within_bins/de-en                      +0.006  0.798   1.000
+  RQ2/gap_change_vs_single/en-de                         +0.001  0.973   1.000
+  RQ1/excess_diff_within_bins/id-en                      +0.139  0.001   0.006
+  RQ2/gap_change_vs_single/en-id                         -0.020  0.295   1.000
+  RQ1/excess_diff_within_bins/sw-en                      +0.454  0.001   0.006
+  RQ2/gap_change_vs_single/en-sw                         +0.009  0.739   1.000
+
+Equivalence (TOST via bootstrap: 90% CI inside +-margin). Margins: bias 0.02, accuracy 0.03
+  estimate                                               value    90% CI              verdict
+  RQ1/excess_diff_within_bins/de-en                      +0.006  [-0.038, +0.070]   inconclusive
+  RQ2/gap_change_vs_single/en-de                         +0.001  [-0.035, +0.033]   inconclusive
+  RQ1/excess_diff_within_bins/id-en                      +0.139  [+0.086, +0.186]   different
+  RQ2/gap_change_vs_single/en-id                         -0.020  [-0.053, +0.011]   inconclusive
+  RQ1/excess_diff_within_bins/sw-en                      +0.454  [+0.410, +0.482]   different
+  RQ2/gap_change_vs_single/en-sw                         +0.009  [-0.032, +0.049]   inconclusive
+  equivalent = no difference larger than the margin; different = 95% CI excludes 0;
+  inconclusive = neither (the sample cannot decide).

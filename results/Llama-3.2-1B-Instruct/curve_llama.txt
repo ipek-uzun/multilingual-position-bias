@@ -1,0 +1,21 @@
+questions: 500   conditions: 13   curve: en   bootstrap: 57 subjects
+
+condition                     acc    bias  excess   curve   resid  95% CI
+llama1b en                  0.436   0.159   0.141 
+llama1b de                  0.384   0.155   0.135   0.215  -0.080  [-0.158, +0.038]
+llama1b id                  0.388   0.293   0.270   0.209  +0.060  [-0.037, +0.145]
+llama1b sw                  0.306   0.630   0.601   0.277  +0.324  [+0.256, +0.370]
+llama1b en words 0.5        0.374   0.251   0.229 
+llama1b en words 0.8        0.358   0.378   0.355 
+llama1b en words 0.95       0.330   0.460   0.436 
+llama1b en chars 0.15       0.306   0.259   0.236 
+llama1b en chars 0.3        0.284   0.328   0.302 
+llama1b en chars 0.5        0.272   0.355   0.329 
+llama1b en both 0.3         0.334   0.182   0.161 
+llama1b en both 0.5         0.316   0.238   0.217 
+llama1b en both 0.7         0.288   0.241   0.218 
+
+resid = observed excess bias - curve at that accuracy.
+  about 0: no more biased than uncertainty alone makes the reference conditions.
+  clearly > 0: more biased than that; clearly < 0: less biased.
+plot -> /content/drive/MyDrive/position_bias_results/llama/curve_llama.png
