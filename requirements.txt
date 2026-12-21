@@ -1,6 +1,9 @@
-torch
+# Minimum versions; after your cluster run, record exact ones with `pip freeze > requirements.lock`.
+torch>=2.2
 transformers>=4.56
+tokenizers
 datasets
-numpy
+numpy>=1.26
 accelerate
 jinja2>=3.1
+pytest

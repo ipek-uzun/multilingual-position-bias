@@ -5,7 +5,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from prepare_data import build, POSITIONAL
 from run_model import rotate, run, rescore
-from analyze import load, analyze, compare_scores
+from analyze import load, analyze, compare_scores, make_bins, sensitivity
 from letter_vs_position import compare
 from degrade import degrade_record, drop_words, corrupt_chars
 import random
@@ -42,10 +42,10 @@ def simulate_labels(path, labels, behaviour, n=20):
             for lang in ("en", "sw"):
                 f.write(json.dumps({"id": q, "lang": lang, "labels": labels, "slot_probs": p}) + "\n")
 
-def test_known_behaviour(tmp):
+def test_known_behaviour(tmp_path):
     for behaviour, bias in (("first_slot", 0.75), ("perfect", 0.0)):
-        simulate(tmp / f"{behaviour}.jsonl", behaviour)
-        d = load(tmp / f"{behaviour}.jsonl")
+        simulate(tmp_path / f"{behaviour}.jsonl", behaviour)
+        d = load(tmp_path / f"{behaviour}.jsonl")
         _, point, _, _ = analyze(d, n_boot=50)
         assert abs(point["bias/all/en"] - bias) < 1e-9, (behaviour, point["bias/all/en"])
         assert abs(point["RQ1/bias_diff_raw/sw-en"]) < 1e-9
@@ -54,24 +54,24 @@ def test_known_behaviour(tmp):
         else:
             assert abs(point["acc/single/en"] - 0.25) < 1e-9
 
-def test_score_and_confidence_options(tmp):
-    simulate(tmp / "first_slot.jsonl", "first_slot")
+def test_score_and_confidence_options(tmp_path):
+    simulate(tmp_path / "first_slot.jsonl", "first_slot")
     for score in ("score_mean", "score_sum", "pmi_mean", "pmi_sum"):
-        d = load(tmp / "first_slot.jsonl", score, "split")
+        d = load(tmp_path / "first_slot.jsonl", score, "split")
         _, point, _, _ = analyze(d, n_boot=20)
         assert abs(point["bias/all/en"] - 0.75) < 1e-9      # split: rotations 1,3 are still all slot 0
     # letter-free confidence is a margin: gold at -x, others at -3 -> margin 3 - x
-    d = load(tmp / "first_slot.jsonl")
+    d = load(tmp_path / "first_slot.jsonl")
     assert (d["conf"] > 0.09).all() and (d["conf"] < 2.95).all()
     assert d["score_correct"].mean() == 1.0
-    rows = compare_scores(tmp / "first_slot.jsonl")
+    rows = compare_scores(tmp_path / "first_slot.jsonl")
     assert len(rows) == 8 and all(r[2] == 1.0 for r in rows)
 
-def test_letter_vs_position(tmp):
+def test_letter_vs_position(tmp_path):
     for behaviour, letter_wins in (("letter", True), ("position", False)):
-        simulate_labels(tmp / "a.jsonl", "ABCD", behaviour)
-        simulate_labels(tmp / "b.jsonl", "DCBA", behaviour)
-        r = compare(tmp / "a.jsonl", tmp / "b.jsonl", boot=50)["en"]
+        simulate_labels(tmp_path / "a.jsonl", "ABCD", behaviour)
+        simulate_labels(tmp_path / "b.jsonl", "DCBA", behaviour)
+        r = compare(tmp_path / "a.jsonl", tmp_path / "b.jsonl", boot=50)["en"]
         if letter_wins:
             assert r["d_letter"] < 1e-9 and r["d_slot"] > 0.9 and r["diff"] < 0
         else:
@@ -89,7 +89,7 @@ def test_build():
     out = build({"en": [row], "de": [row], "sw": [row]}, n=10, seed=0)
     assert len(out) == 3 and out[0]["gold"] == 0
 
-def test_tiny_model(tmp):
+def test_tiny_model(tmp_path):
     from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
     from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
     raw = Tokenizer(models.BPE(unk_token="<unk>"))
@@ -106,7 +106,7 @@ def test_tiny_model(tmp):
              "gold": 0, "needs_options": False} for i in range(3) for l in ("en", "sw")]
     paths = {}
     for labels in ("ABCD", "DCBA"):
-        out = paths[labels] = tmp / f"tiny_{labels}.jsonl"
+        out = paths[labels] = tmp_path / f"tiny_{labels}.jsonl"
         with_scores = labels == "ABCD"
         run(model, tok, recs[:2], out, labels, with_scores)
         run(model, tok, recs, out, labels, with_scores)          # resume: no duplicates
@@ -120,7 +120,7 @@ def test_tiny_model(tmp):
             assert "score_mean" not in json.loads(out.read_text().splitlines()[0])
     compare(paths["ABCD"], paths["DCBA"], boot=20)
     # rescore: the DCBA file has no scores, so add them and use PMI
-    new = tmp / "tiny_rescored.jsonl"
+    new = tmp_path / "tiny_rescored.jsonl"
     rescore(model, tok, recs, paths["DCBA"], new)
     assert len(new.read_text().splitlines()) == 6
     analyze(load(new, "pmi_mean"), n_boot=20)
@@ -155,12 +155,12 @@ def sim_mix(path, lang, n_perfect_blocks, n=80):
                 probs.append(p)
             f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "slot_probs": probs}) + "\n")
 
-def test_induced(tmp):
+def test_induced(tmp_path):
     assert np.isnan(interp_at([0.2, 0.5], [0.3, 0.1], 0.9))
     assert abs(interp_at([0.5, 0.2], [0.1, 0.3], 0.35) - 0.2) < 1e-12
     assert parse_name("x/qwen3b_words_0.95.jsonl") == ("words", 0.95)
     # curve: bias = 1 - accuracy. en perfect (acc 1, bias 0); xx has acc 0.4375 and bias 0.5625.
-    main, w1, w2 = tmp / "m.jsonl", tmp / "m_words_0.5.jsonl", tmp / "m_words_0.9.jsonl"
+    main, w1, w2 = tmp_path / "m.jsonl", tmp_path / "m_words_0.5.jsonl", tmp_path / "m_words_0.9.jsonl"
     for f in (main, w1, w2):
         f.write_text("")
     sim_mix(main, "en", 20); sim_mix(main, "xx", 5)
@@ -176,9 +176,97 @@ def test_induced(tmp):
     assert m["lang"] == "xx" and abs(m["lang_bias"] - 0.5625) < 1e-12
     assert abs(m["english_pred"] - 0.5625) < 1e-12 and abs(m["diff"]) < 1e-12   # same curve -> no difference
 
+def simulate_noise(path, n=200, langs=("en", "sw"), seed=3):
+    """No position bias at all: every rotation picks a random slot."""
+    rng = np.random.default_rng(seed)
+    with open(path, "w") as f:
+        for q in range(n):
+            gold = int(rng.integers(4))
+            for lang in langs:
+                probs = []
+                for _ in range(4):
+                    pick = int(rng.integers(4))
+                    probs.append([0.97 if j == pick else 0.01 for j in range(4)])
+                scores = [float(x) for x in rng.normal(size=4)]
+                f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "needs_options": q % 3 == 0,
+                                    "slot_probs": probs, "letter_mass": [1] * 4, "score_mean": scores,
+                                    "score_sum": scores, "unc_mean": [0.0] * 4, "unc_sum": [0.0] * 4}) + "\n")
+
+def simulate_soft(path, n=200, seed=4):
+    """Soft slot prior (0.5, .2, .2, .1). en also sees the content (gold x2), sw does not."""
+    rng = np.random.default_rng(seed)
+    prior = np.array([0.5, 0.2, 0.2, 0.1])
+    with open(path, "w") as f:
+        for q in range(n):
+            gold = int(rng.integers(4))
+            for lang, boost in (("en", 2.0), ("sw", 1.0)):
+                probs = []
+                for s in range(4):
+                    p = prior.copy()
+                    p[(gold + s) % 4] *= boost
+                    probs.append((p / p.sum()).tolist())
+                f.write(json.dumps({"id": q, "lang": lang, "gold": gold, "needs_options": False,
+                                    "slot_probs": probs, "letter_mass": [1] * 4,
+                                    "score_mean": [0.0] * 4, "score_sum": [0.0] * 4,
+                                    "unc_mean": [0.0] * 4, "unc_sum": [0.0] * 4}) + "\n")
+
+def test_null_correction(tmp_path):
+    raw, exc = [], []
+    for seed in range(10):                              # pure noise: average over several draws
+        simulate_noise(tmp_path / "noise.jsonl", n=150, seed=seed)
+        _, point, _, _ = analyze(load(tmp_path / "noise.jsonl"), n_boot=2)
+        raw += [point["bias/all/en"], point["bias/all/sw"]]
+        exc += [point["excess/all/en"], point["excess/all/sw"]]
+    assert np.mean(raw) > 0.02                          # raw TVD of pure noise is clearly > 0 ...
+    assert abs(np.mean(exc)) < 0.01                     # ... and the null removes it on average
+    # a really biased model keeps its excess
+    simulate(tmp_path / "fs.jsonl", "first_slot")
+    _, p2, _, _ = analyze(load(tmp_path / "fs.jsonl"), n_boot=20)
+    assert p2["excess/all/en"] > 0.65
+
+def test_bins_and_conf_options(tmp_path):
+    simulate_noise(tmp_path / "noise.jsonl")
+    for conf in ("letterfree", "split", "avg", "entropy"):
+        d = load(tmp_path / "noise.jsonl", conf=conf)
+        for mode in ("pooled", "perlang"):
+            cuts, bins = make_bins(d["conf"], mode)
+            assert bins.shape == d["conf"].shape
+        _, bins = make_bins(d["conf"], "perlang")
+        counts = np.array([[(bins[i] == b).sum() for b in range(3)] for i in range(len(bins))])
+        assert counts.max() - counts.min() <= 2 or conf != "letterfree"   # saturated probabilities tie
+    # scores are optional for the probability-based confidences
+    rows = [json.loads(l) for l in open(tmp_path / "noise.jsonl")]
+    with open(tmp_path / "noscores.jsonl", "w") as f:
+        for r in rows:
+            f.write(json.dumps({k: v for k, v in r.items() if "score" not in k and "unc" not in k}) + "\n")
+    load(tmp_path / "noscores.jsonl", conf="avg")
+    try:
+        load(tmp_path / "noscores.jsonl", conf="letterfree")
+        raise AssertionError("expected SystemExit")
+    except SystemExit:
+        pass
+    assert len(sensitivity(tmp_path / "noise.jsonl", n_boot=10)) > 0
+
+def test_standalone(tmp_path):
+    simulate_noise(tmp_path / "noise.jsonl", n=30)
+    assert len(load(tmp_path / "noise.jsonl")["ids"]) == 30
+    d = load(tmp_path / "noise.jsonl", standalone=True)
+    assert len(d["ids"]) == 20 and d["conf"].shape[1] == 20 and not d["needs_options"].any()
+
+def test_slot_calibration(tmp_path):
+    simulate_soft(tmp_path / "soft.jsonl")
+    _, point, _, _ = analyze(load(tmp_path / "soft.jsonl"), n_boot=20)
+    assert abs(point["acc/single/en"] - 0.25) < 1e-9      # prior beats the content in 3 of 4 rotations
+    assert point["acc/averaged/en"] == 1.0                # averaging cancels the prior
+    assert point["acc/cal_original/en"] > 0.95            # so does dividing by it, without averaging
+    assert point["acc/calibrated/en"] > 0.95
+    assert point["acc/cal_original/sw"] < 0.4             # no content in sw: nothing to recover
+    assert point["RQ2/gap_calibrated/en-sw"] > 0.5
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         test_filter(); test_build(); test_known_behaviour(t); test_score_and_confidence_options(t)
         test_letter_vs_position(t); test_degrade(); test_induced(t); test_tiny_model(t)
+        test_null_correction(t); test_bins_and_conf_options(t); test_standalone(t); test_slot_calibration(t)
     print("all tests passed")
